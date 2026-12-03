@@ -53,7 +53,7 @@
  "Loading SQL.js": "载入SQL.js",
  "Failed to load SQL.js": "无法加载SQL.js",
  "Loading database...": "正在加载数据库",
- "Error loading database": "Error loading database",
+ "Error loading database": "数据库加载失败",
  "Error reading file": "Error reading file",
  "Executing query...": "Executing query...",
  "Failed execute query": "Failed to execute query",
