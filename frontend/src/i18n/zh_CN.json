@@ -67,7 +67,7 @@
  "Request": "请求",
  "The server version is different from the application version": "服务器版本与客户端版本不一致",
  "Check server settings": "检查服务器设置",
- "Wrong response": "Wrong response",
+ "Wrong response": "响应异常",
  "Server available": "Server available",
  "Download collection": "Download collection"
 }
