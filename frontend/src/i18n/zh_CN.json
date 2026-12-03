@@ -52,7 +52,7 @@
   "API Key": "API密钥",
  "Loading SQL.js": "载入SQL.js",
  "Failed to load SQL.js": "无法加载SQL.js",
- "Loading database...": "Loading database...",
+ "Loading database...": "正在加载数据库",
  "Error loading database": "Error loading database",
  "Error reading file": "Error reading file",
  "Executing query...": "Executing query...",
