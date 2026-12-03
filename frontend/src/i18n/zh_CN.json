@@ -57,7 +57,7 @@
  "Error reading file": "读取文件失败",
  "Executing query...": "正在执行查询...",
  "Failed execute query": "查询执行失败",
- "Check collection": "检查藏品库",
+ "Check collection": "检查收藏库",
  "Check password": "检查密码",
  "Wrong password": "密码错误",
  "Connect to remote server": "连接远程服务器",
