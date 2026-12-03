@@ -65,7 +65,7 @@
  "Load collection": "加载收藏库",
  "Load coins": "加载硬币",
  "Request": "请求",
- "The server version is different from the application version": "The server version is different from the application version",
+ "The server version is different from the application version": "服务器版本与客户端版本不一致",
  "Check server settings": "Check server settings",
  "Wrong response": "Wrong response",
  "Server available": "Server available",
