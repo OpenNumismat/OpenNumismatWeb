@@ -56,7 +56,7 @@
  "Error loading database": "数据库加载失败",
  "Error reading file": "读取文件失败",
  "Executing query...": "正在执行查询...",
- "Failed execute query": "Failed to execute query",
+ "Failed execute query": "查询执行失败",
  "Check collection": "Check collection",
  "Check password": "Check password",
  "Wrong password": "Wrong password",
