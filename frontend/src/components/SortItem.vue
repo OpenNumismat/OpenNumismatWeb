@@ -1,13 +1,20 @@
 <script setup>
 import i18n from "@/i18n";
 
-const props = defineProps(['fields', 'settings'])
+// compact: one plain icon button that flips the direction, without background or accent color,
+// for use over the stream layout's overlay
+const props = defineProps(['fields', 'settings', 'compact'])
 const emit = defineEmits(['sortByChanged'])
 const sortedBy = defineModel()
 const isReverse = defineModel('reverse')
 
 const onChanged = async (val) => {
   emit('sortByChanged', val)
+}
+
+const flipDirection = () => {
+  isReverse.value = !isReverse.value
+  onChanged(isReverse.value)
 }
 </script>
 
@@ -29,7 +36,9 @@ const onChanged = async (val) => {
     </v-col>
 
     <v-col cols="auto">
-      <v-btn-toggle v-model="isReverse" @update:modelValue="onChanged" mandatory>
+      <v-btn v-if="compact" variant="text" color="on-surface"
+             :icon="isReverse ? 'mdi-sort-descending' : 'mdi-sort-ascending'" @click="flipDirection" />
+      <v-btn-toggle v-else v-model="isReverse" @update:modelValue="onChanged" mandatory>
         <v-btn :value="false" icon="mdi-sort-ascending"></v-btn>
         <v-btn :value="true" icon="mdi-sort-descending"></v-btn>
       </v-btn-toggle>
