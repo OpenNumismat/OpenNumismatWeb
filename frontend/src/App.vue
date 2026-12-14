@@ -33,7 +33,7 @@ const isServerLess = import.meta.env.VITE_SERVERLESS;
 const serverVersion = ref(null)
 const serverFileList = ref([])
 const collectionSettings = ref({})
-let isOpened = false;
+const isOpened = ref(false);
 
 const drawer = ref(false)
 const coinListViewRef = ref(null)
@@ -60,7 +60,7 @@ const refreshApp = async () => {
     coinListViewRef.value.clear()
 
   await router.replace('/');
-  isOpened = false;
+  isOpened.value = false;
 
   if (await testServerConnection()) {
     serverFileList.value = await service.getServerFileList();
@@ -68,9 +68,13 @@ const refreshApp = async () => {
 }
 
 const { mdAndUp } = useDisplay();
-const isTabletView = computed(() => {
-  return currentLayout.value === 'tablet' && mdAndUp.value;
+// The tablet layout needs a wide screen and falls back to phone; the others fit any screen
+const activeLayout = computed(() => {
+  if (currentLayout.value === 'tablet' && !mdAndUp.value)
+    return 'phone';
+  return currentLayout.value;
 });
+const isTabletView = computed(() => activeLayout.value === 'tablet');
 watch(isTabletView, () => {
   refreshApp();
 });
@@ -167,7 +171,7 @@ const openFile = async (file, connection_type) => {
 
   await router.replace('/')
   collectionSettings.value = {};
-  isOpened = true;
+  isOpened.value = true;
 
   let ret = null
 
@@ -208,7 +212,8 @@ const handleFileUpload = async (file) => {
 
 <template>
   <v-app>
-    <v-app-bar color="primary">
+    <!-- The stream layout is full screen: it brings its own menu button -->
+    <v-app-bar color="primary" v-if="!(activeLayout === 'stream' && isOpened && route.name === 'home')">
       <v-app-bar-nav-icon v-if="route.name === 'home' || (route.name === 'open' && !isOpened)"
         @click="drawer = !drawer"
       ></v-app-bar-nav-icon>
@@ -260,12 +265,13 @@ const handleFileUpload = async (file) => {
       <FileServerView v-if="((route.name === 'home' && !isOpened) || route.name === 'open') && isServerAvailable"
         :file_list="serverFileList" :onFileSelected="handleRemoteFileSelected" class="mx-auto" />
 
-      <!-- phone layout -->
+      <!-- phone and stream layouts -->
       <template v-if="!isTabletView && isOpened">
         <KeepAlive>
           <CoinListView v-if="route.name === 'home'"
             :settings="collectionSettings"
-            :isTabletView="false"
+            :layout="activeLayout"
+            @open-menu="drawer = true"
             ref="coinListViewRef" />
         </KeepAlive>
         <CoinView v-if="route.name === 'coin'"
@@ -278,7 +284,7 @@ const handleFileUpload = async (file) => {
           <v-row no-gutters>
             <v-col cols="12" md="4" class="border-end fill-height">
               <CoinListView :settings="collectionSettings"
-                :isTabletView="true"
+                layout="tablet"
                 ref="coinListViewRef" />
             </v-col>
             <v-col cols="12" md="8" v-if="isCoinDetailsPage">

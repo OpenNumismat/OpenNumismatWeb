@@ -113,6 +113,7 @@ const checkServer = async () => {
           >
             <v-btn value="phone" icon="mdi-cellphone"></v-btn>
             <v-btn value="tablet" icon="mdi-tablet"></v-btn>
+            <v-btn value="stream" icon="mdi-view-day"></v-btn>
           </v-btn-toggle>
         </v-list-item-action>
       </template>
