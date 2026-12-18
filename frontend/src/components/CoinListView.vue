@@ -138,6 +138,9 @@ const streamRef = ref(null)
 const currentIndex = ref(0)
 const filtersOpen = ref(false)
 const infoOpen = ref(false)
+// The grid of thumbnails over the stream, one reverse per object
+const gridOpen = ref(false)
+const gridRef = ref(null)
 // coinId -> list of blob URLs; null when the coin has no photo, undefined while it is loading
 const streamImages = ref({})
 
@@ -164,8 +167,10 @@ const loadStreamImages = async () => {
   if (!isStream.value)
     return;
 
-  // The objects around the current one (portrait shows several at once), so they are ready before they scroll in
-  const nearby = streamCoins.value.slice(Math.max(currentIndex.value - 2, 0), currentIndex.value + 5)
+  // The grid shows every rendered object; the stream loads the ones around the current one
+  // (portrait shows several at once), so they are ready before they scroll in
+  const nearby = gridOpen.value ? streamCoins.value
+    : streamCoins.value.slice(Math.max(currentIndex.value - 2, 0), currentIndex.value + 5)
   await Promise.all(nearby.map(async (coin) => {
     const id = coin[0];
     if (id in streamImages.value)
@@ -184,7 +189,70 @@ const loadStreamImages = async () => {
     streamImages.value[id] = urls.length ? urls : null;
   }));
 }
-watch([currentIndex, streamCoins], loadStreamImages)
+watch([currentIndex, streamCoins, gridOpen], loadStreamImages)
+
+// A grid thumbnail is the reverse of the stream photos, or the one photo there is
+const gridImage = (coinId) => {
+  const urls = streamImage(coinId);
+  return urls?.[streamPhotoTypes.value.indexOf('reverse')] ?? urls?.[0];
+}
+
+// The grid adds a page whenever less than a screen of thumbnails is left below
+const extendGrid = () => {
+  const el = gridRef.value;
+  if (el && el.scrollHeight - el.scrollTop - el.clientHeight < el.clientHeight && streamCount.value < coinsList.value.length)
+    streamCount.value += STREAM_PAGE;
+}
+watch([gridOpen, streamCount], extendGrid, { flush: 'post' })
+
+const onGridScroll = () => {
+  showButtons();
+  extendGrid();
+}
+
+// The grid stays rendered while it is closed, so it reopens as it was left, without the thumbnails
+// fading in again. If the stream has since moved to an object that is not on screen there, it opens
+// at that object
+let gridLeftAt = -1
+
+// The details have no place over the grid
+const toggleGrid = async () => {
+  infoOpen.value = false;
+  if (gridOpen.value) {
+    gridLeftAt = currentIndex.value;
+    gridOpen.value = false;
+    return;
+  }
+  gridOpen.value = true;
+  await nextTick();
+  const grid = gridRef.value;
+  const current = grid?.children[currentIndex.value];
+  if (!current || currentIndex.value === gridLeftAt)
+    return;
+  const gridRect = grid.getBoundingClientRect();
+  const rect = current.getBoundingClientRect();
+  if (rect.top < gridRect.top || rect.bottom > gridRect.bottom)
+    current.scrollIntoView({ block: 'center' });
+}
+
+// New search results start the grid from the top
+watch(coinsList, () => {
+  if (gridRef.value)
+    gridRef.value.scrollTop = 0;
+}, { flush: 'post' })
+
+// A tap on a thumbnail shows that object in the stream; with the filters open it only closes them.
+// The stream gets there first, so the grid fades out straight into the right photo
+const onGridItemClick = async (index) => {
+  if (filtersOpen.value) {
+    filtersOpen.value = false;
+    return;
+  }
+  currentIndex.value = index;
+  await scrollStreamTo(index);
+  gridLeftAt = index;
+  gridOpen.value = false;
+}
 
 // The current object is the one at the middle of the screen
 const streamIndexAt = (el) => {
@@ -262,6 +330,7 @@ watch(isStream, async () => {
   streamCount.value = STREAM_PAGE;
   filtersOpen.value = false;
   infoOpen.value = false;
+  gridOpen.value = false;
   await clearImages();
   if (imagePresentation.value === 'image' && props.settings.type && !isStream.value)
     await loadImages();
@@ -366,6 +435,7 @@ const clear = async () => {
   streamCount.value = STREAM_PAGE
   filtersOpen.value = false
   infoOpen.value = false
+  gridOpen.value = false
   searchVal.value = null
   sortedBy.value = null
   reverseSort.value = false
@@ -505,7 +575,7 @@ const onCoinClick = async (coin_id) => {
   </Transition>
 
   <template v-if="isStream">
-    <div class="stream" ref="streamRef" @scroll.passive="onStreamScroll" @click="onStreamClick">
+    <div class="stream" ref="streamRef" :class="{'stream--dimmed': gridOpen && coinsList.length > 0}" @scroll.passive="onStreamScroll" @click="onStreamClick">
       <div v-for="coin in streamCoins" :key="coin[0]" class="stream-item">
         <template v-if="streamImage(coin[0])">
           <img v-for="src in streamImage(coin[0])" :key="src" :src="src" :alt="coin[1]" class="stream-image stream-fade-in" />
@@ -519,6 +589,14 @@ const onCoinClick = async (coin_id) => {
       <!-- Nothing matches the search or the filters -->
       <div v-if="settings.type && coinsList.length === 0" class="stream-empty text-body-large">
         {{ i18n.global.t('$vuetify.noDataText') }}
+      </div>
+    </div>
+
+    <!-- Hidden when nothing is found too, so the stream's message shows through -->
+    <div ref="gridRef" class="stream-grid" :class="{'stream-grid--hidden': !gridOpen || coinsList.length === 0}" @scroll.passive="onGridScroll">
+      <div v-for="(coin, index) in streamCoins" :key="coin[0]" class="stream-grid-item" @click="onGridItemClick(index)">
+        <img v-if="gridImage(coin[0])" :src="gridImage(coin[0])" :alt="coin[1]" class="stream-fade-in" />
+        <div v-else-if="streamImage(coin[0]) === null" class="text-body-small pa-2">{{ coin[1] }}</div>
       </div>
     </div>
 
@@ -536,12 +614,13 @@ const onCoinClick = async (coin_id) => {
     </Transition>
 
     <v-btn ref="menuBtn" class="stream-btn stream-btn-menu" :class="{'stream-btn--hidden': !buttonsVisible}" icon="mdi-menu" variant="text" @click="emit('openMenu')" />
+    <v-btn class="stream-btn stream-btn-grid" :class="{'stream-btn--hidden': !buttonsVisible}" :icon="gridOpen ? 'mdi-view-day' : 'mdi-view-grid-outline'" variant="text" @click="toggleGrid" />
     <!-- An open overlay hides these; a click outside it closes it -->
     <Transition name="stream-btn-fade">
       <v-btn v-if="!filtersOpen && !infoOpen" class="stream-btn stream-btn-filters" :class="{'stream-btn--hidden': !buttonsVisible}" icon="mdi-magnify" variant="text" @click="filtersOpen = true" />
     </Transition>
     <Transition name="stream-btn-fade">
-      <v-btn v-if="!filtersOpen && !infoOpen" class="stream-btn stream-btn-info" :class="{'stream-btn--hidden': !buttonsVisible}" icon="mdi-information-outline" variant="text" @click="infoOpen = true" />
+      <v-btn v-if="!filtersOpen && !infoOpen && !gridOpen" class="stream-btn stream-btn-info" :class="{'stream-btn--hidden': !buttonsVisible}" icon="mdi-information-outline" variant="text" @click="infoOpen = true" />
     </Transition>
   </template>
 
@@ -598,6 +677,11 @@ const onCoinClick = async (coin_id) => {
 }
 .stream::-webkit-scrollbar {
   display: none;
+}
+/* Darkens as the grid fades in over it, and is back at once when the grid goes */
+.stream--dimmed {
+  filter: brightness(0);
+  transition: filter 0.6s ease-in-out;
 }
 /* Pure black instead of the dark theme's #121212 */
 .v-theme--dark .stream {
@@ -670,6 +754,63 @@ const onCoinClick = async (coin_id) => {
   color: rgba(var(--v-theme-on-background), var(--v-medium-emphasis-opacity));
   opacity: 0;
   animation: stream-delayed-show 0.3s ease-out 0.6s forwards;
+}
+
+/* Thumbnails over the stream, each a whole coin in a square */
+.stream-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow-y: auto;
+  scrollbar-width: none;
+  background: rgb(var(--v-theme-background));
+  display: grid;
+  /* As many columns as squares of a quarter of the screen's shorter side fit, stretched to the full width:
+     3 on a phone in portrait, more in landscape and on larger screens */
+  --grid-cell: 25vmin;
+  grid-template-columns: repeat(auto-fill, minmax(var(--grid-cell), 1fr));
+  align-content: start;
+  gap: 12px;
+  padding: 12px;
+  /* Switching fades in the view that comes and darkens the one that goes, at the same time */
+  transition: opacity 0.6s ease-in-out, filter 0s, visibility 0s;
+}
+/* Photos are usually taken on black: in the dark theme the gaps match them instead of showing as a lattice */
+.v-theme--dark .stream-grid {
+  background: #000;
+}
+/* Faded out and out of reach, but still laid out, so it keeps its scroll position */
+.stream-grid--hidden {
+  opacity: 0;
+  visibility: hidden;
+  filter: brightness(0);
+  transition: opacity 0.6s ease-in-out, filter 0.6s ease-in-out, visibility 0s 0.6s;
+}
+.stream-grid::-webkit-scrollbar {
+  display: none;
+}
+/* With a mouse the screen is bigger and seen from further away: smaller squares, more of them */
+@media (pointer: fine) {
+  .stream-grid {
+    --grid-cell: 18vmin;
+  }
+}
+.stream-grid-item {
+  position: relative;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  cursor: pointer;
+}
+/* Out of the flow, so a large photo cannot stretch its square: it is scaled down into it */
+.stream-grid-item img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .stream-overlay {
@@ -871,6 +1012,10 @@ const onCoinClick = async (coin_id) => {
 .stream-btn-filters {
   bottom: calc(16px + env(safe-area-inset-bottom));
   left: 16px;
+}
+.stream-btn-grid {
+  top: calc(16px + env(safe-area-inset-top));
+  right: 16px;
 }
 .stream-btn-info {
   bottom: calc(16px + env(safe-area-inset-bottom));
