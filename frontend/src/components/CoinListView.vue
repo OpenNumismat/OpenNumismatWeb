@@ -2,7 +2,7 @@
 import {computed, nextTick, onActivated, onMounted, onUnmounted, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import StatusItem from "@/components/StatusItem.vue"
-import { imagePresentation, statusPresentation, currentLayout } from "@/composables/useSettings";
+import { imagePresentation, statusPresentation, currentLayout, savedFilters, openedFile } from "@/composables/useSettings";
 import { useEventListener, useMediaQuery, useResizeObserver } from "@vueuse/core";
 import {convertFraction, formatYear} from "@/utils/formatter.js";
 import {useService} from "@/composables/useService.js";
@@ -59,7 +59,16 @@ onUnmounted(async () => {
 const onOpenFile = async () => {
   await clearImages();
 
-  const ret = await service.loadCoins()
+  const saved = savedFilters.value[openedFile.value] || {};
+  selectedStatus.value = saved.status ?? null
+  selectedCountry.value = saved.country ?? null
+  selectedYear.value = saved.year ?? null
+  selectedSeries.value = saved.series ?? null
+  selectedType.value = saved.type ?? null
+  selectedPeriod.value = saved.period ?? null
+  selectedMint.value = saved.mint ?? null
+
+  const ret = await loadCoins()
   if (ret) {
     coinsList.value = ret.coinsList;
     collectionFilters.value = ret.collectionFilters;
@@ -399,10 +408,7 @@ function generateDescription( coin_data ) {
   return desc;
 }
 
-const onChanged = async () => {
-  coinsList.value = []
-
-  const ret = await service.loadCoins(
+const loadCoins = () => service.loadCoins(
       searchVal.value,
       sortedBy.value,
       reverseSort.value,
@@ -414,6 +420,21 @@ const onChanged = async () => {
       selectedPeriod.value,
       selectedMint.value
   );
+
+const onChanged = async () => {
+  coinsList.value = []
+
+  savedFilters.value = {...savedFilters.value, [openedFile.value]: {
+    status: selectedStatus.value,
+    country: selectedCountry.value,
+    year: selectedYear.value,
+    series: selectedSeries.value,
+    type: selectedType.value,
+    period: selectedPeriod.value,
+    mint: selectedMint.value,
+  }};
+
+  const ret = await loadCoins();
   if (ret) {
     coinsList.value = ret.coinsList;
     collectionFilters.value = ret.collectionFilters;

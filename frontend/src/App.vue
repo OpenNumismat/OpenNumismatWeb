@@ -10,7 +10,7 @@ import AboutView from "@/components/AboutView.vue";
 import CoinView from "@/components/CoinView.vue";
 import ImagesView from "@/components/ImagesView.vue";
 import SummaryView from "@/components/SummaryView.vue";
-import {currentTheme, serverUrl, apiKey, currentLayout} from "@/composables/useSettings";
+import {currentTheme, serverUrl, apiKey, currentLayout, lastRemoteFile, openedFile} from "@/composables/useSettings";
 import PasswordDialog from '@/components/PasswordDialog.vue'
 import FileServerView from "@/components/FileServerView.vue";
 import {useGlobalStatus} from "@/composables/useGlobalStatus.js";
@@ -55,15 +55,23 @@ const updateAddressBar = () => {
   metaTag.setAttribute('content', primaryColor)
 }
 
-const refreshApp = async () => {
+// reopen: open the last server file again, when it was the open one or nothing was open
+const refreshApp = async (reopen = true) => {
+  reopen = reopen && (!isOpened.value || openedFile.value === lastRemoteFile.value);
+
   if (coinListViewRef.value)
     coinListViewRef.value.clear()
 
   await router.replace('/');
   isOpened.value = false;
+  openedFile.value = null;
 
   if (await testServerConnection()) {
     serverFileList.value = await service.getServerFileList();
+  }
+
+  if (reopen && lastRemoteFile.value && serverFileList.value.includes(lastRemoteFile.value)) {
+    await openFile(lastRemoteFile.value, 'remote')
   }
 }
 
@@ -148,7 +156,8 @@ onMounted(async () => {
   await router.isReady()
   const urlParam = route.query.db
 
-  await refreshApp();
+  // A file in the address wins over the last server file
+  await refreshApp(!urlParam);
 
   if (urlParam) {
     const dbUrl = decodeURIComponent(urlParam)
@@ -172,11 +181,13 @@ const openFile = async (file, connection_type) => {
   await router.replace('/')
   collectionSettings.value = {};
   isOpened.value = true;
+  openedFile.value = null;
 
   let ret = null
 
   if (connection_type === 'remote') {
     appTitle.pushTitle(file.replace(/\.db$/, ""))
+    lastRemoteFile.value = file;
 
     ret = await service.openRemoteFile(file);
   }
@@ -194,6 +205,7 @@ const openFile = async (file, connection_type) => {
 
   if (ret) {
     collectionSettings.value = ret;
+    openedFile.value = connection_type === 'local' ? file.name : file;
 
     await coinListViewRef.value.onOpenFile()
   }
@@ -296,7 +308,7 @@ const handleFileUpload = async (file) => {
 
       <SummaryView v-if="route.name === 'summary' && isOpened" />
       <ImagesView v-if="route.name === 'images' && isOpened" class="mx-auto" />
-      <SettingsView v-if="route.name === 'settings'" />
+      <SettingsView v-if="route.name === 'settings'" :settings="collectionSettings" />
       <AboutView v-if="route.name === 'about'" class="mx-auto" />
 
       <v-overlay

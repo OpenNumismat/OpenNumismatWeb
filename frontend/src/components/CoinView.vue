@@ -2,11 +2,11 @@
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {appTitle} from "@/composables/appTitle.js"
-import i18n from '@/i18n'
 import StatusItem from "@/components/StatusItem.vue"
-import {convertFraction, convertLinksToAnchors, dSys, nSys, formatYear} from "@/utils/formatter";
+import {convertLinksToAnchors} from "@/utils/formatter";
 import {useService} from "@/composables/useService.js";
 import InfoRow from "@/components/InfoRow.vue";
+import {coinFields, currentFields} from "@/composables/useFields.js";
 
 const router = useRouter()
 const route = useRoute()
@@ -33,8 +33,17 @@ const props = defineProps({
 });
 
 const isStream = computed(() => props.layout === 'stream')
-const basicFields = ['value', 'year', 'mintage', 'material']
-const showField = (field) => !isStream.value || props.expanded || basicFields.includes(field)
+
+// The fields chosen for the open file, with a value; collapsed, the stream shows only the basic ones
+const chosen = computed(() => currentFields.value
+  .filter(item => coinFields[item.field] && (!isStream.value || props.expanded || item.basic))
+  .map(item => coinFields[item.field].row(column => coinData.value[service.infoFieldIndex(column)], props.settings))
+  .filter(row => row.value))
+// The long texts go below the other fields
+const rows = computed(() => chosen.value.filter(row => !row.html))
+const texts = computed(() => chosen.value.filter(row => row.html))
+// The rows fill the first column, then the second one
+const half = computed(() => Math.ceil(rows.value.length / 2))
 
 const coinData = ref([])
 const coinId = ref(null)
@@ -112,153 +121,28 @@ const handleCoinIdChange = async (newId) => {
             <InfoRow v-if="!isStream" :title="settings.fields['status']">
               <StatusItem :status="coinData[service.infoFieldIndex('status')]" :statuses="settings.statuses" statusPresentation="icon_text" class="font-weight-bold" />
             </InfoRow>
-            <InfoRow
-              v-if="showField('region')"
-              :title="settings.fields['region']"
-              :value="coinData[service.infoFieldIndex('region')]"
-            />
-            <InfoRow
-              v-if="showField('country')"
-              :title="settings.fields['country']"
-              :value="coinData[service.infoFieldIndex('country')]"
-            />
-            <InfoRow
-              v-if="showField('period')"
-              :title="settings.fields['period']"
-              :value="coinData[service.infoFieldIndex('period')]"
-            />
-            <InfoRow
-              v-if="showField('ruler')"
-              :title="settings.fields['ruler']"
-              :value="coinData[service.infoFieldIndex('ruler')]"
-            />
-            <InfoRow
-                v-if="coinData[service.infoFieldIndex('value')] || coinData[service.infoFieldIndex('unit')]"
-                :title="i18n.global.t('Denomination')"
-            >
-              {{ convertFraction(props.settings.convert_fraction, coinData[service.infoFieldIndex('value')]) }}
-              {{ coinData[service.infoFieldIndex('unit')] }}
-            </InfoRow>
-            <InfoRow
-              v-if="showField('type')"
-              :title="settings.fields['type']"
-              :value="coinData[service.infoFieldIndex('type')]"
-            />
-            <InfoRow
-              v-if="showField('series')"
-              :title="settings.fields['series']"
-              :value="coinData[service.infoFieldIndex('series')]"
-            />
-            <InfoRow
-              v-if="showField('subjectshort')"
-              :title="settings.fields['subjectshort']"
-              :value="coinData[service.infoFieldIndex('subjectshort')]"
-            />
-
-            <InfoRow
-                v-if="coinData[service.infoFieldIndex('issuedate')]"
-                :title="settings.fields['issuedate']"
-            >
-              {{ dSys(coinData[service.infoFieldIndex('issuedate')]) }}
-            </InfoRow>
-            <InfoRow
-                v-else-if="coinData[service.infoFieldIndex('year')]"
-                :title="settings.fields['year']"
-            >
-              {{ formatYear(props.settings.enable_bc, coinData[service.infoFieldIndex('year')]) }}
-            </InfoRow>
-
-            <InfoRow
-              v-if="coinData[service.infoFieldIndex('mintage')]"
-              :title="settings.fields['mintage']"
-              :value="nSys(coinData[service.infoFieldIndex('mintage')])"
-            />
-            <InfoRow
-              :title="settings.fields['material']"
-              :value="coinData[service.infoFieldIndex('material')]"
-            />
-
-            <InfoRow
-                v-if="showField('mint') && coinData[service.infoFieldIndex('mint')] && coinData[service.infoFieldIndex('mintmark')]"
-                :title="settings.fields['mint']"
-            >
-              {{ coinData[service.infoFieldIndex('mint')] }} ({{ coinData[service.infoFieldIndex('mintmark')] }})
-            </InfoRow>
-            <InfoRow
-                v-else-if="showField('mint') && coinData[service.infoFieldIndex('mint')]"
-                :title="settings.fields['mint']"
-            >
-              {{ coinData[service.infoFieldIndex('mint')] }}
-            </InfoRow>
-            <InfoRow
-                v-else-if="showField('mintmark') && coinData[service.infoFieldIndex('mintmark')]"
-                :title="settings.fields['mintmark']"
-            >
-              {{ coinData[service.infoFieldIndex('mintmark')] }}
-            </InfoRow>
+            <InfoRow v-for="row in rows.slice(0, half)" :title="row.title" :value="row.value" />
           </v-row>
         </v-col>
 
         <v-col cols="12" md="6">
           <v-row density="compact">
-            <InfoRow
-              v-if="showField('grade')"
-              :title="settings.fields['grade']"
-              :value="coinData[service.infoFieldIndex('grade')]"
-            />
-            <InfoRow
-              v-if="showField('storage')"
-              :title="settings.fields['storage']"
-              :value="coinData[service.infoFieldIndex('storage')]"
-            />
-            <InfoRow
-              v-if="showField('condition')"
-              :title="settings.fields['condition']"
-              :value="coinData[service.infoFieldIndex('condition')]"
-            />
-            <InfoRow
-              v-if="showField('quantity')"
-              :title="settings.fields['quantity']"
-              :value="coinData[service.infoFieldIndex('quantity')]"
-            />
-            <InfoRow
-              v-if="coinData[service.infoFieldIndex('paydate')] && showField('paydate')"
-              :title="settings.fields['paydate']"
-              :value="dSys(coinData[service.infoFieldIndex('paydate')])"
-            />
-            <InfoRow
-              v-if="coinData[service.infoFieldIndex('payprice')] && showField('payprice')"
-              :title="settings.fields['payprice']"
-              :value="nSys(coinData[service.infoFieldIndex('payprice')])"
-            />
-            <template v-if="coinData[service.infoFieldIndex('payinfo')] && showField('payinfo')">
-              <v-col tag="dt" cols="12" sm="3" class="text-medium-emphasis">
-                {{ settings.fields['payinfo'] }}
-              </v-col>
-              <p v-html="convertLinksToAnchors(coinData[service.infoFieldIndex('payinfo')])"></p>
-            </template>
+            <InfoRow v-for="row in rows.slice(half)" :title="row.title" :value="row.value" />
           </v-row>
         </v-col>
       </v-row>
     </dl>
   </v-container>
 
-  <v-container v-show="showField('note')">
-    <template v-if="coinData[service.infoFieldIndex('features')]">
+  <v-container v-show="texts.length || !isStream || expanded">
+    <template v-for="text in texts">
       <v-col tag="dt" cols="12" sm="3" class="text-medium-emphasis">
-        {{ settings.fields['features'] }}
+        {{ text.title }}
       </v-col>
-      <p v-html="convertLinksToAnchors(coinData[service.infoFieldIndex('features')])"></p>
+      <p v-html="text.html"></p>
     </template>
 
-    <template v-if="coinData[service.infoFieldIndex('note')]">
-      <v-col tag="dt" cols="12" sm="3" class="text-medium-emphasis">
-        {{ settings.fields['note'] }}
-      </v-col>
-      <p v-html="convertLinksToAnchors(coinData[service.infoFieldIndex('note')])"></p>
-    </template>
-
-    <template v-if="coinData[service.infoFieldIndex('subject')]">
+    <template v-if="(!isStream || expanded) && coinData[service.infoFieldIndex('subject')]">
       <v-col tag="dt" cols="12" sm="3" class="text-medium-emphasis">
         {{ settings.fields['subject'] }}
       </v-col>

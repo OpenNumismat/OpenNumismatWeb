@@ -61,18 +61,26 @@ const fieldIds = {
   52: 'note',
   61: 'subject',
   45: 'payinfo',
+  17: 'diameter',
+  56: 'obversedesigner',
 }
 
 const infoFields = ['coins.title',
     'status', 'region', 'country', 'period', 'ruler', 'value', 'unit', 'type',
     'series', 'subjectshort', 'issuedate', 'year', 'mintage', 'material',
     'mint', 'mintmark', 'features', 'subject', 'grade', 'paydate', 'payprice',
-    'storage', 'condition', 'quantity', 'note', 'payinfo', 'obverseimg.image', 'reverseimg.image',];
+    'storage', 'condition', 'quantity', 'note', 'payinfo',
+    'diameter', 'obversedesigner', 'reversedesigner',
+    'catalognum1', 'catalognum2', 'catalognum3', 'catalognum4',
+    'obverseimg.image', 'reverseimg.image',];
 const infoFieldsEx = ['coins.title',
     'status', 'region', 'country', 'period', 'ruler', 'value', 'unit', 'type',
     'series', 'subjectshort', 'issuedate', 'year', 'mintage', 'material',
     'mint', 'mintmark', 'features', 'subject', 'coins.grade', 'buy_prices.date', 'buy_prices.price',
-    'storage', 'condition', 'coins.quantity', 'note', 'buy_prices.info', 'obverseimg.image', 'reverseimg.image',];
+    'storage', 'condition', 'coins.quantity', 'note', 'buy_prices.info',
+    'diameter', 'obversedesigner', 'reversedesigner',
+    'catalognum1', 'catalognum2', 'catalognum3', 'catalognum4',
+    'obverseimg.image', 'reverseimg.image',];
 const infoFiledsExMap = {
   'quantity': 'coins.quantity',
   'paydate': 'buy_prices.date',
