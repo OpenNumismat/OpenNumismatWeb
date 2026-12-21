@@ -61,18 +61,26 @@ const fieldIds = {
   52: 'note',
   61: 'subject',
   45: 'payinfo',
+  17: 'diameter',
+  56: 'obversedesigner',
 }
 
 const infoFields = ['coins.title',
     'status', 'region', 'country', 'period', 'ruler', 'value', 'unit', 'type',
     'series', 'subjectshort', 'issuedate', 'year', 'mintage', 'material',
     'mint', 'mintmark', 'features', 'subject', 'grade', 'paydate', 'payprice',
-    'storage', 'condition', 'quantity', 'note', 'payinfo', 'obverseimg.image', 'reverseimg.image',];
+    'storage', 'condition', 'quantity', 'note', 'payinfo',
+    'diameter', 'obversedesigner', 'reversedesigner',
+    'catalognum1', 'catalognum2', 'catalognum3', 'catalognum4',
+    'obverseimg.image', 'reverseimg.image',];
 const infoFieldsEx = ['coins.title',
     'status', 'region', 'country', 'period', 'ruler', 'value', 'unit', 'type',
     'series', 'subjectshort', 'issuedate', 'year', 'mintage', 'material',
     'mint', 'mintmark', 'features', 'subject', 'coins.grade', 'buy_prices.date', 'buy_prices.price',
-    'storage', 'condition', 'coins.quantity', 'note', 'buy_prices.info', 'obverseimg.image', 'reverseimg.image',];
+    'storage', 'condition', 'coins.quantity', 'note', 'buy_prices.info',
+    'diameter', 'obversedesigner', 'reversedesigner',
+    'catalognum1', 'catalognum2', 'catalognum3', 'catalognum4',
+    'obverseimg.image', 'reverseimg.image',];
 const infoFiledsExMap = {
   'quantity': 'coins.quantity',
   'paydate': 'buy_prices.date',
@@ -501,17 +509,20 @@ export function useService(passwordDialogRef) {
     return await executeQuery(sql);
   }
 
-  const loadImage = async (coinId, type) => {
+  // maxHeight is in CSS pixels; the default fits a list thumbnail. Only the server resizes to it:
+  // a local file keeps its list thumbnail size and full-size single photos
+  const loadImage = async (coinId, type, maxHeight = 56) => {
     if (connection_type === 'local')
       return loadImageLocal(coinId, type);
     else if (connection_type === 'remote')
-      return loadImageRemote(coinId, type, connected_file);
+      return loadImageRemote(coinId, type, connected_file, maxHeight);
   }
 
-  const loadImageRemote = async (coinId, type, file) => {
+  const loadImageRemote = async (coinId, type, file, cssMaxHeight) => {
     let photo = null;
     const { pixelRatio } = useDevicePixelRatio();
-    const maxHeight = 56*pixelRatio.value;
+    // The API takes whole pixels; the ratio is fractional at e.g. 110% zoom
+    const maxHeight = Math.round(cssMaxHeight*pixelRatio.value);
 
     try {
       const response = await api.get('/api/photo',
@@ -595,22 +606,27 @@ export function useService(passwordDialogRef) {
     return img
   }
 
-  const getDetails = async (coinId) => {
+  // showLoading: false skips the full-screen loading overlay, for details that update while scrolling;
+  // withPhotos: false skips downloading the obverse and reverse when they are not shown
+  const getDetails = async (coinId, showLoading = true, withPhotos = true) => {
     if (connection_type === 'local')
       return getDetailsLocal(coinId);
     else if (connection_type === 'remote')
-      return getDetailsRemote(coinId, connected_file);
+      return getDetailsRemote(coinId, connected_file, showLoading, withPhotos);
   }
 
-  const getDetailsRemote = async (coinId, file) => {
+  const getDetailsRemote = async (coinId, file, showLoading, withPhotos) => {
     let coinData= [];
 
-    await globalStatus.startLoading(i18n.global.t('Request'));
+    if (showLoading)
+      await globalStatus.startLoading(i18n.global.t('Request'));
 
+    // A skipped photo resolves as a response without an image, which reads as "no photo" below
+    const noPhoto = Promise.resolve({headers: {}});
     const requests  = [
         api.get('/api/coin_data', {params: {f: file, id: coinId}}),
-        api.get('/api/photo', {params: {f: file, id: coinId, type: 'obverse'}, responseType: 'blob'}),
-        api.get('/api/photo', {params: {f: file, id: coinId, type: 'reverse'}, responseType: 'blob'}),
+        withPhotos ? api.get('/api/photo', {params: {f: file, id: coinId, type: 'obverse'}, responseType: 'blob'}) : noPhoto,
+        withPhotos ? api.get('/api/photo', {params: {f: file, id: coinId, type: 'reverse'}, responseType: 'blob'}) : noPhoto,
     ];
 
     const results = await Promise.allSettled(requests);
@@ -650,7 +666,8 @@ export function useService(passwordDialogRef) {
       globalStatus.error.value = results[2].reason.message;
     }
 
-    await globalStatus.finishLoading();
+    if (showLoading)
+      await globalStatus.finishLoading();
 
     return coinData;
   }

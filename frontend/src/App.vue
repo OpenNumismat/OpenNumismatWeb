@@ -10,7 +10,7 @@ import AboutView from "@/components/AboutView.vue";
 import CoinView from "@/components/CoinView.vue";
 import ImagesView from "@/components/ImagesView.vue";
 import SummaryView from "@/components/SummaryView.vue";
-import {currentTheme, serverUrl, apiKey, currentLayout} from "@/composables/useSettings";
+import {currentTheme, serverUrl, apiKey, currentLayout, lastRemoteFile, openedFile} from "@/composables/useSettings";
 import PasswordDialog from '@/components/PasswordDialog.vue'
 import FileServerView from "@/components/FileServerView.vue";
 import {useGlobalStatus} from "@/composables/useGlobalStatus.js";
@@ -33,7 +33,7 @@ const isServerLess = import.meta.env.VITE_SERVERLESS;
 const serverVersion = ref(null)
 const serverFileList = ref([])
 const collectionSettings = ref({})
-let isOpened = false;
+const isOpened = ref(false);
 
 const drawer = ref(false)
 const coinListViewRef = ref(null)
@@ -55,22 +55,34 @@ const updateAddressBar = () => {
   metaTag.setAttribute('content', primaryColor)
 }
 
-const refreshApp = async () => {
+// reopen: open the last server file again, when it was the open one or nothing was open
+const refreshApp = async (reopen = true) => {
+  reopen = reopen && (!isOpened.value || openedFile.value === lastRemoteFile.value);
+
   if (coinListViewRef.value)
     coinListViewRef.value.clear()
 
   await router.replace('/');
-  isOpened = false;
+  isOpened.value = false;
+  openedFile.value = null;
 
   if (await testServerConnection()) {
     serverFileList.value = await service.getServerFileList();
   }
+
+  if (reopen && lastRemoteFile.value && serverFileList.value.includes(lastRemoteFile.value)) {
+    await openFile(lastRemoteFile.value, 'remote')
+  }
 }
 
 const { mdAndUp } = useDisplay();
-const isTabletView = computed(() => {
-  return currentLayout.value === 'tablet' && mdAndUp.value;
+// The tablet layout needs a wide screen and falls back to phone; the others fit any screen
+const activeLayout = computed(() => {
+  if (currentLayout.value === 'tablet' && !mdAndUp.value)
+    return 'phone';
+  return currentLayout.value;
 });
+const isTabletView = computed(() => activeLayout.value === 'tablet');
 watch(isTabletView, () => {
   refreshApp();
 });
@@ -144,7 +156,8 @@ onMounted(async () => {
   await router.isReady()
   const urlParam = route.query.db
 
-  await refreshApp();
+  // A file in the address wins over the last server file
+  await refreshApp(!urlParam);
 
   if (urlParam) {
     const dbUrl = decodeURIComponent(urlParam)
@@ -167,12 +180,14 @@ const openFile = async (file, connection_type) => {
 
   await router.replace('/')
   collectionSettings.value = {};
-  isOpened = true;
+  isOpened.value = true;
+  openedFile.value = null;
 
   let ret = null
 
   if (connection_type === 'remote') {
     appTitle.pushTitle(file.replace(/\.db$/, ""))
+    lastRemoteFile.value = file;
 
     ret = await service.openRemoteFile(file);
   }
@@ -190,6 +205,7 @@ const openFile = async (file, connection_type) => {
 
   if (ret) {
     collectionSettings.value = ret;
+    openedFile.value = connection_type === 'local' ? file.name : file;
 
     await coinListViewRef.value.onOpenFile()
   }
@@ -208,7 +224,8 @@ const handleFileUpload = async (file) => {
 
 <template>
   <v-app>
-    <v-app-bar color="primary">
+    <!-- The stream layout is full screen: it brings its own menu button -->
+    <v-app-bar color="primary" v-if="!(activeLayout === 'stream' && isOpened && route.name === 'home')">
       <v-app-bar-nav-icon v-if="route.name === 'home' || (route.name === 'open' && !isOpened)"
         @click="drawer = !drawer"
       ></v-app-bar-nav-icon>
@@ -260,12 +277,13 @@ const handleFileUpload = async (file) => {
       <FileServerView v-if="((route.name === 'home' && !isOpened) || route.name === 'open') && isServerAvailable"
         :file_list="serverFileList" :onFileSelected="handleRemoteFileSelected" class="mx-auto" />
 
-      <!-- phone layout -->
+      <!-- phone and stream layouts -->
       <template v-if="!isTabletView && isOpened">
         <KeepAlive>
           <CoinListView v-if="route.name === 'home'"
             :settings="collectionSettings"
-            :isTabletView="false"
+            :layout="activeLayout"
+            @open-menu="drawer = true"
             ref="coinListViewRef" />
         </KeepAlive>
         <CoinView v-if="route.name === 'coin'"
@@ -278,7 +296,7 @@ const handleFileUpload = async (file) => {
           <v-row no-gutters>
             <v-col cols="12" md="4" class="border-end fill-height">
               <CoinListView :settings="collectionSettings"
-                :isTabletView="true"
+                layout="tablet"
                 ref="coinListViewRef" />
             </v-col>
             <v-col cols="12" md="8" v-if="isCoinDetailsPage">
@@ -290,7 +308,7 @@ const handleFileUpload = async (file) => {
 
       <SummaryView v-if="route.name === 'summary' && isOpened" />
       <ImagesView v-if="route.name === 'images' && isOpened" class="mx-auto" />
-      <SettingsView v-if="route.name === 'settings'" />
+      <SettingsView v-if="route.name === 'settings'" :settings="collectionSettings" />
       <AboutView v-if="route.name === 'about'" class="mx-auto" />
 
       <v-overlay
